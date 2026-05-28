@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CineSearch</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" onclick="showHome()" style="cursor:pointer">Cine<span>SEARCH</span></a>
+  <div class="nav-search">
+    <span>🔍</span>
+    <input type="text" id="nav-search-input" placeholder="Buscar filmes..." />
+  </div>
+</nav>
+
+<!-- HOME PAGE -->
+<div class="page active" id="page-home">
+
+  <!-- HERO -->
+  <div class="hero" id="hero">
+    <div class="hero-bg" id="hero-bg"></div>
+    <div class="hero-gradient"></div>
+    <div class="hero-content">
+      <div class="hero-badge">🔥 Em Alta</div>
+      <div class="hero-title" id="hero-title">Carregando...</div>
+      <div class="hero-info">
+        <span class="hero-rating" id="hero-rating"></span>
+        <span id="hero-year"></span>
+        <span id="hero-genres"></span>
+      </div>
+      <div class="hero-desc" id="hero-desc"></div>
+      <a class="hero-btn" id="hero-btn" onclick="">▶ Ver Detalhes</a>
+    </div>
+  </div>
+
+  <div class="container">
+
+    <!-- FILTROS -->
+    <div class="section">
+      <div class="filters-row" id="filters-row">
+        <button class="filter-btn active" data-filter="popular">🔥 Populares</button>
+        <button class="filter-btn" data-filter="top_rated">⭐ Mais Votados</button>
+        <button class="filter-btn" data-filter="now_playing">🎬 Em Cartaz</button>
+        <button class="filter-btn" data-filter="upcoming">📅 Em Breve</button>
+      </div>
+
+      <div class="section-header">
+        <div class="section-title" id="section-label">Filmes <span>Populares</span></div>
+      </div>
+
+      <div id="loading-main" class="loading">
+        <div class="loading-spinner"></div>
+        <p>Carregando filmes...</p>
+      </div>
+
+      <div class="movies-grid" id="main-grid"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- SEARCH RESULTS PAGE -->
+<div class="page" id="page-search">
+  <div class="container">
+    <div class="results-header" id="results-header">Resultados para "<span id="results-term"></span>"</div>
+    <div id="loading-search" class="loading" style="display:none">
+      <div class="loading-spinner"></div>
+    </div>
+    <div class="movies-grid" id="search-grid"></div>
+    <div class="no-results" id="no-results" style="display:none">😢 Nenhum filme encontrado</div>
+  </div>
+</div>
+
+<!-- DETAIL PAGE -->
+<div class="page" id="page-detail">
+  <button class="back-btn" onclick="goBack()">← Voltar</button>
+
+  <div class="detail-hero">
+    <div class="detail-bg" id="detail-bg"></div>
+    <div class="detail-gradient"></div>
+    <div class="detail-content">
+      <img class="detail-poster" id="detail-poster" src="" alt="" />
+      <div class="detail-info">
+        <div class="detail-title" id="detail-title"></div>
+        <div class="detail-meta" id="detail-meta"></div>
+        <p class="detail-overview" id="detail-overview"></p>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading-detail" class="loading">
+    <div class="loading-spinner"></div>
+  </div>
+
+  <div class="detail-body" id="detail-body" style="display:none">
+    <div>
+      <div class="detail-section-title">Elenco Principal</div>
+      <div class="cast-grid" id="cast-grid"></div>
+
+      <div class="detail-section-title" style="margin-top:2rem">Filmes Similares</div>
+      <div class="movies-grid" id="similar-grid" style="grid-template-columns: repeat(auto-fill, minmax(120px,1fr))"></div>
+    </div>
+
+    <div>
+      <div class="detail-section-title">Informações</div>
+      <ul class="info-list" id="info-list"></ul>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API_KEY = '7e0e735858531caf04f4f59e9a8d7364';
+  const BASE    = 'https://api.themoviedb.org/3';
+  const IMG     = 'https://image.tmdb.org/t/p/w500';
+  const IMG_BIG = 'https://image.tmdb.org/t/p/original';
+  const LANG    = 'pt-BR';
+
+  let currentFilter = 'popular';
+  let previousPage  = 'home';
+
+  const FILTER_LABELS = {
+    popular:    'Filmes <span>Populares</span>',
+    top_rated:  'Mais <span>Votados</span>',
+    now_playing:'Em <span>Cartaz</span>',
+    upcoming:   'Em <span>Breve</span>',
+  };
+
+  // ---------- UTILS ----------
+  function stars(rating) {
+    const n = Math.round(rating / 2);
+    return '★'.repeat(n) + '☆'.repeat(5 - n);
+  }
+
+  function formatMoney(n) {
+    if (!n) return '—';
+    return 'R$ ' + (n * 5.1).toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
+  }
+
+  function formatDate(d) {
+    if (!d) return '—';
+    return new Date(d).toLocaleDateString('pt-BR');
+  }
+
+  async function api(path, params = {}) {
+    const url = new URL(`${BASE}${path}`);
+    url.searchParams.set('api_key', API_KEY);
+    url.searchParams.set('language', LANG);
+    Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+    const res = await fetch(url);
+    return res.json();
+  }
+
+  // ---------- PAGES ----------
+  function showPage(id) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(`page-${id}`).classList.add('active');
+    window.scrollTo(0, 0);
+  }
+
+  function showHome() {
+    showPage('home');
+    document.getElementById('nav-search-input').value = '';
+  }
+
+  function goBack() {
+    showPage(previousPage);
+  }
+
+  // ---------- MOVIE CARD ----------
+  function movieCard(m) {
+    const poster = m.poster_path
+      ? `<img class="movie-poster" src="${IMG}${m.poster_path}" alt="${m.title}" loading="lazy" />`
+      : `<div class="movie-poster-placeholder">🎬</div>`;
+    const year = m.release_date ? m.release_date.slice(0,4) : '—';
+    const rating = m.vote_average ? m.vote_average.toFixed(1) : '—';
+    return `
+      <div class="movie-card" onclick="loadDetail(${m.id})">
+        ${poster}
+        <div class="movie-title">${m.title}</div>
+        <div class="movie-meta">
+          <span class="movie-stars">${stars(m.vote_average || 0)}</span>
+          <span>${rating}</span>
+          <span>· ${year}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  // ---------- HOME ----------
+  async function loadHome(filter = 'popular') {
+    currentFilter = filter;
+    document.getElementById('loading-main').style.display = 'block';
+    document.getElementById('main-grid').innerHTML = '';
+    document.getElementById('section-label').innerHTML = FILTER_LABELS[filter];
+
+    const data = await api(`/movie/${filter}`);
+    document.getElementById('loading-main').style.display = 'none';
+
+    const movies = data.results || [];
+    if (!movies.length) return;
+
+    // hero = primeiro filme
+    const hero = movies[0];
+    document.getElementById('hero-bg').style.backgroundImage = `url(${IMG_BIG}${hero.backdrop_path})`;
+    document.getElementById('hero-title').textContent = hero.title;
+    document.getElementById('hero-rating').textContent = `⭐ ${hero.vote_average.toFixed(1)}`;
+    document.getElementById('hero-year').textContent = hero.release_date?.slice(0,4) || '';
+    document.getElementById('hero-desc').textContent = hero.overview || '';
+    document.getElementById('hero-btn').onclick = () => loadDetail(hero.id);
+
+    // genres do hero
+    const genreData = await api('/genre/movie/list');
+    const genreMap = {};
+    genreData.genres.forEach(g => genreMap[g.id] = g.name);
+    const heroGenres = (hero.genre_ids || []).slice(0,2).map(id => genreMap[id]).filter(Boolean).join(' · ');
+    document.getElementById('hero-genres').textContent = heroGenres;
+
+    document.getElementById('main-grid').innerHTML = movies.map(movieCard).join('');
+  }
+
+  // ---------- SEARCH ----------
+  let searchTimeout;
+  async function doSearch(term) {
+    if (!term.trim()) { showHome(); return; }
+    previousPage = 'home';
+    showPage('search');
+    document.getElementById('results-term').textContent = term;
+    document.getElementById('loading-search').style.display = 'block';
+    document.getElementById('search-grid').innerHTML = '';
+    document.getElementById('no-results').style.display = 'none';
+
+    const data = await api('/search/movie', { query: term });
+    document.getElementById('loading-search').style.display = 'none';
+
+    const movies = data.results || [];
+    if (!movies.length) {
+      document.getElementById('no-results').style.display = 'block';
+      return;
+    }
+    document.getElementById('search-grid').innerHTML = movies.map(movieCard).join('');
+  }
+
+  document.getElementById('nav-search-input').addEventListener('input', e => {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => doSearch(e.target.value), 400);
+  });
+
+  document.getElementById('nav-search-input').addEventListener('keydown', e => {
+    if (e.key === 'Escape') showHome();
+  });
+
+  // ---------- FILTERS ----------
+  document.getElementById('filters-row').addEventListener('click', e => {
+    const btn = e.target.closest('.filter-btn');
+    if (!btn) return;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    loadHome(btn.dataset.filter);
+  });
+
+  // ---------- DETAIL ----------
+  async function loadDetail(id) {
+    const wasOnSearch = document.getElementById('page-search').classList.contains('active');
+    previousPage = wasOnSearch ? 'search' : 'home';
+
+    showPage('detail');
+    document.getElementById('detail-body').style.display = 'none';
+    document.getElementById('loading-detail').style.display = 'block';
+
+    const [movie, credits, similar] = await Promise.all([
+      api(`/movie/${id}`),
+      api(`/movie/${id}/credits`),
+      api(`/movie/${id}/similar`),
+    ]);
+
+    // BG
+    document.getElementById('detail-bg').style.backgroundImage = `url(${IMG_BIG}${movie.backdrop_path})`;
+
+    // poster
+    const poster = document.getElementById('detail-poster');
+    if (movie.poster_path) {
+      poster.src = `${IMG}${movie.poster_path}`;
+      poster.style.display = 'block';
+    } else {
+      poster.style.display = 'none';
+    }
+
+    // title
+    document.getElementById('detail-title').textContent = movie.title;
+    document.title = `${movie.title} — CineSearch`;
+
+    // meta
+    const genres = (movie.genres || []).map(g => `<span class="genre-badge">${g.name}</span>`).join('');
+    document.getElementById('detail-meta').innerHTML = `
+      <div class="detail-rating">⭐ ${movie.vote_average?.toFixed(1) || '—'}</div>
+      <span>${movie.vote_count?.toLocaleString('pt-BR') || 0} votos</span>
+      <span>·</span>
+      <span>${movie.release_date?.slice(0,4) || '—'}</span>
+      <span>·</span>
+      <span>${movie.runtime ? movie.runtime + ' min' : '—'}</span>
+      ${genres}
+    `;
+
+    // overview
+    document.getElementById('detail-overview').textContent = movie.overview || 'Sinopse não disponível.';
+
+    // cast
+    const cast = (credits.cast || []).slice(0, 8);
+    document.getElementById('cast-grid').innerHTML = cast.map(c => `
+      <div class="cast-card">
+        ${c.profile_path
+          ? `<img class="cast-photo" src="${IMG}${c.profile_path}" alt="${c.name}" loading="lazy" />`
+          : `<div class="cast-photo" style="background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:1.5rem">👤</div>`
+        }
+        <div class="cast-name">${c.name}</div>
+        <div class="cast-char">${c.character}</div>
+      </div>
+    `).join('');
+
+    // similar
+    const sim = (similar.results || []).slice(0, 6);
+    document.getElementById('similar-grid').innerHTML = sim.map(movieCard).join('');
+
+    // info list
+    document.getElementById('info-list').innerHTML = `
+      <li><span class="info-key">Lançamento</span><span class="info-val">${formatDate(movie.release_date)}</span></li>
+      <li><span class="info-key">Duração</span><span class="info-val">${movie.runtime ? movie.runtime + ' min' : '—'}</span></li>
+      <li><span class="info-key">Idioma Original</span><span class="info-val">${movie.original_language?.toUpperCase() || '—'}</span></li>
+      <li><span class="info-key">Orçamento</span><span class="info-val">${formatMoney(movie.budget)}</span></li>
+      <li><span class="info-key">Bilheteria</span><span class="info-val">${formatMoney(movie.revenue)}</span></li>
+      <li><span class="info-key">Status</span><span class="info-val">${movie.status || '—'}</span></li>
+      <li><span class="info-key">Produtora</span><span class="info-val">${movie.production_companies?.[0]?.name || '—'}</span></li>
+    `;
+
+    document.getElementById('loading-detail').style.display = 'none';
+    document.getElementById('detail-body').style.display = 'grid';
+  }
+
+  // ---------- INIT ----------
+  loadHome();
+</script>
+
+</body>
+</html>
